@@ -1,4 +1,4 @@
-using DiscUtils;
+﻿using DiscUtils;
 using MobilePackageGen.GZip;
 using System.Runtime.InteropServices;
 using System.Xml.Serialization;
@@ -7,7 +7,7 @@ namespace MobilePackageGen
 {
     public class SPKGBuilder
     {
-        private static string GetSPKGComponentName(XmlDsm.Package dsm)
+        public static string GetSPKGComponentName(XmlDsm.Package dsm)
         {
             return $"{dsm.Identity.Owner}" +
                 $"{(string.IsNullOrEmpty(dsm.Identity.Component) ? "" : $".{dsm.Identity.Component}")}" +
@@ -566,6 +566,115 @@ namespace MobilePackageGen
                 Logging.Log($"Total: {buildErrors.Count} failed SPKG package(s)", LoggingLevel.Error);
                 Logging.Log("==================================", LoggingLevel.Error);
             }
+        }
+
+        // Rebuilds a DSM XML document for a package whose original DSM is not present in the image.
+        // The file table comes from the package's CBS manifest (device path, cab path and size), so the
+        // .spkg we emit stays self describing even though the image only carried the payload files.
+        public static CabinetFileInfo BuildReconstructedDsm(XmlMum.Assembly cbs, IReadOnlyList<CabinetFileInfo> fileMappings)
+        {
+            string name = cbs.AssemblyIdentity.Name ?? cbs.Package?.Identifier ?? "package";
+
+            string[] nameParts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
+
+            string owner = nameParts.Length > 0 ? nameParts[0] : name;
+            string? component = nameParts.Length > 1 ? nameParts[1] : null;
+            string? subComponent = nameParts.Length > 2 ? string.Join('.', nameParts[2..]) : null;
+
+            string[] versionParts = (cbs.AssemblyIdentity.Version ?? "").Split('.');
+
+            XmlDsm.Package dsm = new()
+            {
+                Identity = new XmlDsm.Identity
+                {
+                    Owner = owner,
+                    Component = component,
+                    SubComponent = subComponent,
+                    Version = new XmlDsm.Version
+                    {
+                        Major = versionParts.Length > 0 ? versionParts[0] : null,
+                        Minor = versionParts.Length > 1 ? versionParts[1] : null,
+                        QFE = versionParts.Length > 2 ? versionParts[2] : null,
+                        Build = versionParts.Length > 3 ? versionParts[3] : null
+                    }
+                },
+                ReleaseType = cbs.Package?.ReleaseType,
+                BuildType = cbs.AssemblyIdentity.BuildType ?? "fre",
+                CpuType = cbs.AssemblyIdentity.ProcessorArchitecture,
+                Culture = cbs.AssemblyIdentity.Language,
+                Partition = cbs.Package?.TargetPartition,
+                IsRemoval = "false",
+                Files = new XmlDsm.Files
+                {
+                    FileEntry = []
+                }
+            };
+
+            Dictionary<string, XmlMum.File>? mumFiles = null;
+
+            if (cbs.Package?.CustomInformation?.File is List<XmlMum.File> manifestFiles)
+            {
+                mumFiles = new Dictionary<string, XmlMum.File>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (XmlMum.File manifestFile in manifestFiles)
+                {
+                    if (!string.IsNullOrEmpty(manifestFile.Cabpath))
+                    {
+                        mumFiles.TryAdd(manifestFile.Cabpath.Replace('/', '\\').TrimStart('\\'), manifestFile);
+                    }
+                }
+            }
+
+            foreach (CabinetFileInfo mapping in fileMappings)
+            {
+                if (mapping.FileName.EndsWith(".dsm.xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string cabPath = mapping.FileName.Replace('/', '\\').TrimStart('\\');
+
+                XmlMum.File? source = null;
+                mumFiles?.TryGetValue(cabPath, out source);
+
+                dsm.Files.FileEntry.Add(new XmlDsm.FileEntry
+                {
+                    FileType = GetDsmFileType(cabPath),
+                    DevicePath = source?.Name,
+                    CabPath = cabPath,
+                    FileSize = source?.Size,
+                    SourcePackage = source?.SourcePackage
+                });
+            }
+
+            MemoryStream stream = new();
+
+            XmlSerializer serializer = new(typeof(XmlDsm.Package));
+            serializer.Serialize(stream, dsm);
+            stream.Seek(0, SeekOrigin.Begin);
+
+            return new CabinetFileInfo
+            {
+                FileName = $"{name}.dsm.xml",
+                Attributes = FileAttributes.Normal,
+                DateTime = DateTime.UtcNow,
+                FileStream = stream
+            };
+        }
+
+        private static string GetDsmFileType(string cabPath)
+        {
+            if (cabPath.EndsWith(".cat", StringComparison.OrdinalIgnoreCase))
+            {
+                return "catalog";
+            }
+
+            if (cabPath.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase))
+            {
+                return "manifest";
+            }
+
+            return "regular";
         }
     }
 }

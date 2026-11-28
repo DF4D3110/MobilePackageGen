@@ -9,9 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-  	<PackageReference Include="LTRData.DiscUtils.Ntfs" Version="1.0.85" />
-  	<PackageReference Include="LTRData.DiscUtils.Vhd" Version="1.0.85" />
-  	<PackageReference Include="LTRData.DiscUtils.Vhdx" Version="1.0.85" />
+  	<PackageReference Include="LTRData.DiscUtils.Ntfs" Version="1.0.91" />
+  	<PackageReference Include="LTRData.DiscUtils.Vhd" Version="1.0.91" />
+  	<PackageReference Include="LTRData.DiscUtils.Vhdx" Version="1.0.91" />
   </ItemGroup>
 
   <ItemGroup>

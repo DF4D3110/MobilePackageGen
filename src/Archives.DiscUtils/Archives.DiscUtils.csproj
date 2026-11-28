@@ -29,8 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="LTRData.DiscUtils.FileSystems" Version="1.0.85" />
-    <PackageReference Include="LTRData.DiscUtils.Streams" Version="1.0.85" />
+    <PackageReference Include="LTRData.DiscUtils.FileSystems" Version="1.0.91" />
+    <PackageReference Include="LTRData.DiscUtils.Streams" Version="1.0.91" />
   </ItemGroup>
 
 </Project>

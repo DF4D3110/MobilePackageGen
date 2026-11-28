@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) The LumiaWOA and DuoWOA authors
  * 
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -50,6 +50,18 @@ namespace MobilePackageGen
 
         /// <summary>Full path of the current log file, or null when none is set.</summary>
         public static string? LogFilePath => _logFile;
+
+        /// <summary>
+        /// Whether in-place progress bar updates (Log(..., returnLine: false)) are written to the log file.
+        /// Off by default: those lines repeat once per file and are useless outside a live console,
+        /// they only bloat build.log.
+        /// </summary>
+        public static bool LogProgressBarsToFile { get; set; } = false;
+        /// <summary>
+        /// When true, per-file progress lines ("Adding file N of M") are emitted (interactive use).
+        /// Batch runs leave this off so logs stay small.
+        /// </summary>
+        public static bool LogPerFileProgress { get; set; } = false;
 
         static Logging()
         {
@@ -218,7 +230,7 @@ namespace MobilePackageGen
                     Console.ForegroundColor = originalConsoleColor;
                 }
 
-                if (!string.IsNullOrEmpty(_logFile))
+                if (!string.IsNullOrEmpty(_logFile) && (returnLine || LogProgressBarsToFile))
                 {
                     try
                     {

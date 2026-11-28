@@ -1,4 +1,4 @@
-using DiscUtils;
+﻿using DiscUtils;
 using System.Runtime.InteropServices;
 using System.Xml.Serialization;
 
@@ -627,10 +627,10 @@ namespace MobilePackageGen
                         if (!File.Exists(cabFile))
                         {
                             List<string> missingFiles;
-                            IEnumerable<CabinetFileInfo> fileMappings = GetCabinetFileInfoForCbsPackage(cbs, partition, disks, out missingFiles);
+                            List<CabinetFileInfo> fileMappings = [.. GetCabinetFileInfoForCbsPackage(cbs, partition, disks, out missingFiles)];
 
                             // Per-package validation log: every package is reported, missing files are listed.
-                            Logging.Log($"Validation: {Path.GetFileName(cabFileName)} - declared {cbs.Package.CustomInformation?.File.Count ?? 0} file(s), mapped {fileMappings.Count()} file(s), missing {missingFiles.Count} file(s)");
+                            Logging.Log($"Validation: {Path.GetFileName(cabFileName)} - declared {cbs.Package.CustomInformation?.File.Count ?? 0} file(s), mapped {fileMappings.Count} file(s), missing {missingFiles.Count} file(s)");
 
                             foreach (string missingFile in missingFiles)
                             {
@@ -643,7 +643,21 @@ namespace MobilePackageGen
                             // bytes that go into the cabinet, so imageapp hash validation cannot drift.
                             if (missingFiles.Count == 0)
                             {
-                                fileMappings = EnsureCatalog(cbs, fileMappings);
+                                fileMappings = [.. EnsureCatalog(cbs, fileMappings)];
+                            }
+
+                            if (cabFile.EndsWith(".spkg", StringComparison.OrdinalIgnoreCase))
+                            {
+                                // The image this was reconstructed from carries no Windows\Packages\DsmFiles, so the
+                                // original DSM is gone and the package would only hold the flat payload. Rebuild a
+                                // self describing DSM from the CBS manifest and drop the CBS only update.mum/update.cat
+                                // members so the result looks like the .spkg the build produced.
+                                fileMappings.RemoveAll(x => x.FileName.Equals("update.mum", StringComparison.OrdinalIgnoreCase) || x.FileName.Equals("update.cat", StringComparison.OrdinalIgnoreCase));
+
+                                if (!fileMappings.Any(x => x.FileName.EndsWith(".dsm.xml", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    fileMappings.Add(SPKGBuilder.BuildReconstructedDsm(cbs, fileMappings));
+                                }
                             }
 
                             // Cab Creation is only supported on Windows
